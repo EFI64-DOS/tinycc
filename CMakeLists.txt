@@ -73,6 +73,8 @@ if(TARGET EFI64DOS::runtime AND (BUILD_BUNDLED_APPS OR CMAKE_SOURCE_DIR STREQUAL
         COMMAND "${host}" --stack 1048576 driver.obj -o "${guest}"
         DEPENDS ${deps} "${host}" VERBATIM)
     add_custom_target(tcc-guest ALL DEPENDS "${guest}")
+    # Makefile generators otherwise schedule the same host build twice under -j.
+    add_dependencies(tcc-guest host-tcc)
 elseif(NOT TARGET EFI64DOS::runtime)
     include(CTest)
     if(BUILD_TESTING)
