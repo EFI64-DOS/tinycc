@@ -62,7 +62,7 @@ add_custom_command(OUTPUT "${host}"
     DEPENDS ${deps} VERBATIM)
 add_custom_target(host-tcc ALL DEPENDS "${host}")
 
-if(TARGET EFI64DOS::runtime AND (BUILD_BUNDLED_APPS OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR))
+if(TARGET EFI64DOS::runtime)
     set(guest "${CMAKE_BINARY_DIR}/TCC.EXE")
     add_custom_command(OUTPUT "${guest}"
         COMMAND "${llvm}/clang" --target=x86_64-unknown-windows -O2 -ffreestanding
@@ -72,7 +72,10 @@ if(TARGET EFI64DOS::runtime AND (BUILD_BUNDLED_APPS OR CMAKE_SOURCE_DIR STREQUAL
             -c "${driver}" -o driver.obj
         COMMAND "${host}" --stack 1048576 driver.obj -o "${guest}"
         DEPENDS ${deps} "${host}" VERBATIM)
-    add_custom_target(tcc-guest ALL DEPENDS "${guest}")
+    if(BUILD_BUNDLED_APPS OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        set(guest_default ALL)
+    endif()
+    add_custom_target(tcc-guest ${guest_default} DEPENDS "${guest}")
     # Makefile generators otherwise schedule the same host build twice under -j.
     add_dependencies(tcc-guest host-tcc)
 elseif(NOT TARGET EFI64DOS::runtime)
