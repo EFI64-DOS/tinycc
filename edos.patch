@@ -1,0 +1,348 @@
+--- a/tcc.h
++++ b/tcc.h
+@@ -186,7 +186,7 @@
+ #endif
+ 
+ /* only native compiler supports -run */
+-#if defined _WIN32 == defined TCC_TARGET_PE \
++#if !defined(TCC_TARGET_EDOS) && defined _WIN32 == defined TCC_TARGET_PE \
+     && defined __APPLE__ == defined TCC_TARGET_MACHO
+ # if defined __i386__ && defined TCC_TARGET_I386
+ #  define TCC_IS_NATIVE
+@@ -224,11 +224,11 @@
+     || defined TARGETOS_NetBSD \
+     || defined TARGETOS_FreeBSD_kernel
+ # define TARGETOS_BSD 1
+-#elif !(defined TCC_TARGET_PE || defined TCC_TARGET_MACHO)
++#elif !(defined TCC_TARGET_EDOS || defined TCC_TARGET_PE || defined TCC_TARGET_MACHO)
+ # define TARGETOS_Linux 1 /* for tccdefs_.h */
+ #endif
+ 
+-#if defined TCC_TARGET_PE || defined TCC_TARGET_MACHO
++#if defined TCC_TARGET_PE || defined TCC_TARGET_MACHO || defined TCC_TARGET_EDOS
+ # define ELF_OBJ_ONLY /* create elf .o but native executables */
+ #else
+ # define TCC_TARGET_UNIX 1
+@@ -413,7 +413,7 @@
+ #define addr_t ElfW(Addr)
+ #define ElfSym ElfW(Sym)
+ 
+-#if PTR_SIZE == 8 && !defined TCC_TARGET_PE
++#if PTR_SIZE == 8 && !defined TCC_TARGET_PE && !defined TCC_TARGET_EDOS
+ # define LONG_SIZE 8
+ #else
+ # define LONG_SIZE 4
+@@ -444,7 +444,7 @@
+     char str[1];
+ } TokenSym;
+ 
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+ typedef unsigned short nwchar_t;
+ #else
+ typedef int nwchar_t;
+@@ -737,6 +737,9 @@
+     unsigned char verbose; /* if true, display some information during compilation */
+     unsigned char nostdinc; /* if true, no standard headers are added */
+     unsigned char nostdlib; /* if true, no standard libraries are added */
++#ifdef TCC_TARGET_EDOS
++    unsigned edos_stack;
++#endif
+     unsigned char nostdlib_paths; /* if true, the default paths are not searched for libraries */
+     unsigned char nocommon; /* if true, do not use common symbols for .bss data */
+     unsigned char static_link; /* if true, static linking is performed */
+@@ -1530,7 +1533,7 @@
+ #if defined CONFIG_TCC_BCHECK || defined TCC_TARGET_C67
+ ST_FUNC Sym *get_sym_ref(CType *type, Section *sec, unsigned long offset, unsigned long size);
+ #endif
+-#if defined TCC_TARGET_X86_64 && !defined TCC_TARGET_PE
++#if defined TCC_TARGET_X86_64 && !defined TCC_TARGET_PE && !defined TCC_TARGET_EDOS
+ ST_FUNC int classify_x86_64_va_arg(CType *ty);
+ #endif
+ #ifdef CONFIG_TCC_BCHECK
+@@ -1703,7 +1706,7 @@
+ /* ------------ x86_64-gen.c ------------ */
+ #ifdef TCC_TARGET_X86_64
+ ST_FUNC void gen_opl(int op);
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+ ST_FUNC void gen_vla_result(int addr);
+ #endif
+ ST_FUNC void gen_cvt_sxtw(void);
+--- a/tccpp.c
++++ b/tccpp.c
+@@ -2143,7 +2143,7 @@
+         if (!is_long)
+             cstr_ccat(outstr, c);
+         else {
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+             /* store as UTF-16 */
+             if (c < 0x10000) {
+                 cstr_wccat(outstr, c);
+@@ -3543,7 +3543,9 @@
+ /* init preprocessor */
+ 
+ static const char * const target_os_defs =
+-#ifdef TCC_TARGET_PE
++#ifdef TCC_TARGET_EDOS
++    "__EFI64DOS__\0" "__EDOS__\0"
++#elif defined TCC_TARGET_PE
+     "_WIN32\0"
+ # if PTR_SIZE == 8
+     "_WIN64\0"
+--- a/x86_64-gen.c
++++ b/x86_64-gen.c
+@@ -99,8 +99,13 @@
+ #define PTR_SIZE 8
+ 
+ /* long double size and alignment, in bytes */
++#ifdef TCC_TARGET_EDOS
++#define LDOUBLE_SIZE 8
++#define LDOUBLE_ALIGN 8
++#else
+ #define LDOUBLE_SIZE  16
+ #define LDOUBLE_ALIGN 16
++#endif
+ /* maximum alignment (for aligned attribute support) */
+ #define MAX_ALIGN     16
+ 
+@@ -164,7 +169,7 @@
+ ST_DATA int func_bound_add_epilog;
+ #endif
+ 
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+ static int func_scratch, func_alloca;
+ #endif
+ 
+@@ -389,7 +394,7 @@
+     if (fc != sv->c.i && (fr & VT_SYM))
+       tcc_error("64 bit addend in load");
+ 
+-#ifndef TCC_TARGET_PE
++#if !defined(TCC_TARGET_PE) && !defined(TCC_TARGET_EDOS)
+     /* we use indirect access via got */
+     if ((fr & (VT_VALMASK|VT_SYM|VT_LVAL)) == (VT_CONST|VT_SYM|VT_LVAL)
+         && !(sv->sym->type.t & (VT_STATIC|VT_TLS))) {
+@@ -483,7 +488,7 @@
+     } else {
+         if (v == VT_CONST) {
+             if (fr & VT_SYM) {
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+                 gen_modrm64(0x8d, r, fr, sv->sym, fc);
+ #else
+                 if (sv->sym->type.t & VT_TLS) {
+@@ -598,7 +603,7 @@
+         tcc_error("64 bit addend in store");
+     bt = v->type.t & VT_BTYPE;
+ 
+-#ifndef TCC_TARGET_PE
++#if !defined(TCC_TARGET_PE) && !defined(TCC_TARGET_EDOS)
+     /* we need to access the variable via got */
+     if ((fr & (VT_VALMASK|VT_SYM)) == (VT_CONST|VT_SYM)
+         && !(v->sym->type.t & (VT_STATIC|VT_TLS))) {
+@@ -722,7 +727,7 @@
+ }
+ #endif
+ 
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+ 
+ #define REGN 4
+ static const uint8_t arg_regs[REGN] = {
+@@ -1025,16 +1030,21 @@
+     v = -loc;
+     start = func_sub_sp_offset - FUNC_PROLOG_SIZE;
+     cur_text_section->data_offset = ind;
++#ifdef TCC_TARGET_PE
+     pe_add_unwind_data(start, ind, v);
++#endif
+ 
+     ind = start;
++#ifdef TCC_TARGET_PE
+     if (v >= 4096) {
+         Sym *sym = external_helper_sym(TOK___chkstk);
+         oad(0xb8, v); /* mov stacksize, %eax */
+         oad(0xe8, 0); /* call __chkstk, (does the stackframe too) */
+         greloca(cur_text_section, sym, ind-4, R_X86_64_PLT32, -4);
+         o(0x90); /* fill for FUNC_PROLOG_SIZE = 11 bytes */
+-    } else {
++    } else
++#endif
++    {
+         o(0xe5894855);  /* push %rbp, mov %rsp, %rbp */
+         o(0xec8148);  /* sub rsp, stacksize */
+         gen_le32(v);
+@@ -2221,9 +2231,16 @@
+     gen_modrm64(0x8b, TREG_RSP, VT_LOCAL, NULL, addr);
+ }
+ 
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+ /* Save result of gen_vla_alloc onto the stack */
+ ST_FUNC void gen_vla_result(int addr) {
++#ifdef TCC_TARGET_EDOS
++    /* Leave room for outgoing arguments below the VLA. Patch the
++       displacement once the maximum call frame size is known. */
++    o(0xe08948); /* mov %rsp, %rax */
++    o(0x48);
++    func_alloca = oad(0x05, func_alloca);
++#endif
+     /* mov %rax,addr(%rbp)*/
+     gen_modrm64(0x89, TREG_RAX, VT_LOCAL, NULL, addr);
+ }
+@@ -2265,7 +2282,7 @@
+ ST_FUNC void gen_struct_copy(int size)
+ {
+     int n = size / PTR_SIZE;
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+     o(0x5756); /* push rsi, rdi */
+ #endif
+     gv2(RC_RDI, RC_RSI);
+@@ -2284,7 +2301,7 @@
+         o(0xa566);
+     if (size & 0x01)
+         o(0xa4);
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+     o(0x5e5f); /* pop rdi, rsi */
+ #endif
+     vpop();
+--- a/tccgen.c
++++ b/tccgen.c
+@@ -5702,7 +5702,7 @@
+         next();
+         goto tok_next;
+     case TOK_LCHAR:
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+         t = VT_SHORT|VT_UNSIGNED;
+         goto push_tokc;
+ #endif
+@@ -5755,7 +5755,7 @@
+         tokc.str.data = tokcstr.data;
+         goto case_TOK_STR;
+     case TOK_LSTR:
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+         t = VT_SHORT | VT_UNSIGNED;
+ #else
+         t = VT_INT;
+@@ -6007,7 +6007,7 @@
+         break;
+ #endif
+ #ifdef TCC_TARGET_X86_64
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+     case TOK_builtin_va_start:
+ 	parse_builtin_params(0, "ee");
+         r = vtop->r & VT_VALMASK;
+@@ -8179,7 +8179,7 @@
+         /* only parse strings here if correct type (otherwise: handle
+            them as ((w)char *) expressions */
+         if ((tok == TOK_LSTR && 
+-#ifdef TCC_TARGET_PE
++#if defined(TCC_TARGET_PE) || defined(TCC_TARGET_EDOS)
+              (t1->t & VT_BTYPE) == VT_SHORT && (t1->t & VT_UNSIGNED)
+ #else
+              (t1->t & VT_BTYPE) == VT_INT
+@@ -8623,7 +8623,7 @@
+ 
+         vpush_type_size(type, &a);
+         gen_vla_alloc(type, a);
+-#if defined TCC_TARGET_PE && defined TCC_TARGET_X86_64
++#if (defined TCC_TARGET_PE || defined TCC_TARGET_EDOS) && defined TCC_TARGET_X86_64
+         /* on _WIN64, because of the function args scratch area, the
+            result of alloca differs from RSP and is returned in RAX.  */
+         gen_vla_result(addr), addr = (loc -= PTR_SIZE);
+--- a/tcctok.h
++++ b/tcctok.h
+@@ -175,7 +175,7 @@
+      DEF(TOK_builtin_expect, "__builtin_expect")
+      DEF(TOK_builtin_unreachable, "__builtin_unreachable")
+      /*DEF(TOK_builtin_va_list, "__builtin_va_list")*/
+-#if defined TCC_TARGET_PE && defined TCC_TARGET_X86_64
++#if (defined TCC_TARGET_PE || defined TCC_TARGET_EDOS) && defined TCC_TARGET_X86_64
+      DEF(TOK_builtin_va_start, "__builtin_va_start")
+ #elif defined TCC_TARGET_X86_64
+      DEF(TOK_builtin_va_arg_types, "__builtin_va_arg_types")
+--- a/tccelf.c
++++ b/tccelf.c
+@@ -2076,7 +2076,7 @@
+ }
+ #endif /* TCC_TARGET_UNIX */
+ 
+-#ifndef TCC_TARGET_PE
++#if !defined(TCC_TARGET_PE) && !defined(TCC_TARGET_EDOS)
+ /* add tcc runtime libraries */
+ ST_FUNC void tcc_add_runtime(TCCState *s1)
+ {
+@@ -3554,7 +3554,9 @@
+         tcc_tcov_add_file(s, filename);
+     if (s->output_type == TCC_OUTPUT_OBJ)
+         return elf_output_obj(s, filename);
+-#ifdef TCC_TARGET_PE
++#ifdef TCC_TARGET_EDOS
++    return edos_output(s, filename, s->edos_stack);
++#elif defined TCC_TARGET_PE
+     return  pe_output_file(s, filename);
+ #elif defined TCC_TARGET_MACHO
+     return macho_output_file(s, filename);
+--- a/libtcc.c
++++ b/libtcc.c
+@@ -694,7 +694,13 @@
+     if (mode == ERROR_ERROR && s1->error_set_jmp_enabled) {
+         while (nb_stk_data)
+             tcc_free(*(void**)stk_data[--nb_stk_data]);
++#ifdef EDOS_GUEST
++        /* The guest CLI aborts compilation on the first fatal error.
++           Newlib startup releases its heap and closes all descriptors. */
++        exit(1);
++#else
+         longjmp(s1->error_jmp_buf, 1);
++#endif
+     }
+ }
+ 
+@@ -789,6 +795,17 @@
+ 
+ ST_FUNC int tcc_open(TCCState *s1, const char *filename)
+ {
++#ifdef TCC_TARGET_EDOS
++    if (!strncmp(filename, "@edos/", 6)) {
++        const char *text = edos_header(filename + 6);
++        if (!text)
++            return -1;
++        int len = strlen(text);
++        tcc_open_bf(s1, filename, len);
++        memcpy(file->buffer, text, len);
++        return 0;
++    }
++#endif
+     int fd = _tcc_open(s1, filename);
+     if (fd < 0)
+         return -1;
+@@ -810,7 +827,10 @@
+     tcc_enter_state(s1);
+     s1->error_set_jmp_enabled = 1;
+ 
+-    if (setjmp(s1->error_jmp_buf) == 0) {
++#ifndef EDOS_GUEST
++    if (setjmp(s1->error_jmp_buf) == 0)
++#endif
++    {
+ 
+         if (fd == -1) {
+             int len = strlen(str);
+@@ -1008,7 +1028,7 @@
+     tcc_add_macos_sdkpath(s);
+ # endif
+ 
+-#else
++#elif !defined TCC_TARGET_EDOS
+     /* paths for crt objects */
+     tcc_split_path(s, &s->crt_paths, &s->nb_crt_paths, CONFIG_TCC_CRTPREFIX);
+     if (output_type != TCC_OUTPUT_MEMORY && !s->nostdlib)
