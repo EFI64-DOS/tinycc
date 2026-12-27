@@ -22,7 +22,7 @@ static int compare_sites(const void *a, const void *b)
 static int edos_output(TCCState *s, const char *path, unsigned stack)
 {
     EdosExecHeader h = { .magic = EDOS_MAGIC, .version = EDOS_VERSION,
-        .flags = EDOS_FLAG_PIE | EDOS_FLAG_NEEDS_FPU | EDOS_FLAG_CONSOLE | EDOS_FLAG_OS_API,
+        .flags = EDOS_FLAG_SPLIT | EDOS_FLAG_PIE | EDOS_FLAG_NEEDS_FPU | EDOS_FLAG_CONSOLE | EDOS_FLAG_OS_API,
         .stack_size = stack };
     unsigned char *image = NULL;
     uint64_t *sites = NULL;
@@ -37,11 +37,14 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
 
     uint64_t span = 0;
     size_t capacity = 0;
-    for (int bss = 0; bss <= 1; bss++) {
+    // Resolve all relocations after arranging RX, RW and zero-fill in order.
+    for (int pass = 0; pass < 3; ++pass) {
+        int bss = pass == 2;
         for (int i = 1; i < s->nb_sections; ++i) {
             Section *sec = s->sections[i];
             if (!(sec->sh_flags & SHF_ALLOC) || (sec->sh_type == SHT_NOBITS) != bss)
                 continue;
+            if (!bss && !!(sec->sh_flags & SHF_EXECINSTR) != (pass == 0)) continue;
             if ((!bss && sec->sh_type != SHT_PROGBITS) || (sec->sh_flags & SHF_TLS))
                 FAIL("unsupported allocated section");
             uint64_t align = sec->sh_addralign;
@@ -52,6 +55,10 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
                 FAIL("image too large");
             span += sec->data_offset;
             if (sec->reloc) capacity += sec->reloc->data_offset / sizeof(ElfW_Rel);
+        }
+        if (!pass) {
+            span = (span + 4095) & ~4095ull;
+            h.reserved = span;
         }
         if (!bss) h.file_size = span;
     }

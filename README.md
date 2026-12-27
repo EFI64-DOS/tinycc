@@ -43,7 +43,7 @@ The combined SDK installs the host compiler as `bin/edos-tcc`. Its CMake toolcha
 
 The target defines `__EFI64DOS__` and `__EDOS__`. It uses the Microsoft x64 calling convention and LLP64 integer sizes. Write `int main(void)` or `int main(int argc, char **argv)` and return an exit code. Both compilers embed the installed Newlib headers, the complete target libc and libm archives with debug information removed, and EFI64-DOS startup, framebuffer and syscall objects. No SDK directory is required on the guest disk. The linker selects archive members to resolve references. Each program has a 16 MiB Newlib heap limit. Use `<efi64dos.h>` for graphics and key events.
 
-Newlib inherits the kernel's syscall limits. For example, fork, execve and unlink return ENOSYS. Programs execute with kernel privileges. Only compile and run trusted inputs.
+Newlib inherits the kernel's syscall limits. For example, fork, execve and unlink return ENOSYS. Native programs execute in Ring 3 with shared filesystem and console access. Only compile and run trusted inputs.
 
 ## Static libraries
 
@@ -63,7 +63,7 @@ The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF
 
 [edos.h](https://github.com/EFI64-DOS/shared/blob/main/include/edos.h) defines the little-endian header. File bytes 0 through 63 hold the header. Byte 64 maps to RVA 0. The loader copies `file_size` bytes, then zeroes the tail up to `mem_size` (64 MiB maximum). The sorted array of 64-bit relocation RVAs starts at file offset `64 + file_size`. Each identifies an initialized 64-bit pointer to adjust by the load address minus `preferred_base`. The linker resolves RIP-relative references at build time. Version 1 currently supports PIE images only.
 
-The new `EDOS_FLAG_OS_API` bit selects Newlib startup. The kernel passes argc in RCX, argv in RDX and the same OsApi pointer as the SDK in R8. The entry RVA points to `_start`, which initializes Newlib, calls main, flushes streams and cleans up. Rebuild the kernel before running these images. Older EDOS programs without that flag still receive their ordinal service table. The kernel switches stacks and saves and restores floating-point state around the call.
+The new `EDOS_FLAG_OS_API` bit selects Newlib startup. The kernel passes argc in RCX, argv in RDX and the same OsApi pointer as the SDK in R8. The entry RVA points to `_start`, which initializes Newlib, calls main, flushes streams and cleans up. Rebuild the kernel before running these images. The Ring 3 loader also requires `EDOS_FLAG_SPLIT` (bit 4). The 64-bit field at offset 0x38 holds the page-aligned end RVA of RX code. Data and BSS follow on separate writable pages with NX where supported. Rebuild older images, including TCC.EXE. The loader rejects unsplit images and obsolete ordinal tables with status −2.
 
 ## Sources
 

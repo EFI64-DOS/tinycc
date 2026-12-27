@@ -18,7 +18,8 @@ def compile_image(*args, valid=True):
         return result.stderr
     data = (work / "out.exe").read_bytes()
     magic, version, flags, entry, size, span, off, n, stack, base, pad = header.unpack_from(data)
-    assert (magic, version, flags, base, pad) == (b"EDOS", 1, 15, 0, 0)
+    assert (magic, version, flags, base) == (b"EDOS", 1, 31, 0)
+    assert entry < pad <= size and pad % 4096 == 0
     assert entry < size <= span and off == 64 + size
     assert len(data) == off + 8 * n
     sites = struct.unpack_from(f"<{n}Q", data, off)
