@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef _EDOS_STDDEF_H
 #define _EDOS_STDDEF_H
 typedef unsigned long long size_t;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* GNU ar symbol index. Use TinyCC's ELF reader for the objects produced by -c. */
 static unsigned char *input_bytes(const char *path, size_t *size)
 {
@@ -18,6 +19,45 @@ static unsigned char *input_bytes(const char *path, size_t *size)
     return data;
 }
 
+// Import by soname. Keep only the export index, never a copy of the DSO code.
+static struct {
+    char name[64];
+    unsigned count;
+    EdosExport *exports;
+} libraries[24];
+static unsigned library_count;
+
+static int link_shared(const char *path,const unsigned char *buf,size_t len)
+{
+    const EdosExecHeader *h=(const void *)buf;
+    const char *name=tcc_basename(path);
+    if (static_only || library_count==24 || strlen(name)>=64 || len<sizeof *h ||
+        h->version!=EDOS_VERSION || !(h->flags&EDOS_FLAG_LIBRARY) ||
+        !(h->flags&EDOS_FLAG_DYNAMIC) || h->reloc_offset>len) return -1;
+    uint64_t off=h->reloc_offset+8ull*h->reloc_count;
+    if (off+sizeof(EdosDynamic)>len) return -1;
+    const EdosDynamic *d=(const void *)(buf+off);
+    const EdosExport *e=(const void *)(d+1);
+    if (d->magic!=EDOS_DYN_MAGIC || d->exports>16384 || d->imports>65536 ||
+        off+sizeof *d+d->exports*sizeof *e+d->imports*sizeof(EdosImport)!=len) return -1;
+    for (unsigned i=0;i<d->exports;i++)
+        if (!memchr(e[i].name,0,sizeof e[i].name) || e[i].rva>=h->mem_size) return -1;
+    unsigned k=library_count++;
+    strcpy(libraries[k].name,name);
+    libraries[k].count=d->exports;
+    libraries[k].exports=tcc_malloc((d->exports+1)*sizeof *e);
+    memcpy(libraries[k].exports,e,d->exports*sizeof *e);
+    return 0;
+}
+
+static const char *provider(const char *name)
+{
+    for (unsigned i=0;i<library_count;i++)
+        for (unsigned j=0;j<libraries[i].count;j++)
+            if (!strcmp(name,libraries[i].exports[j].name)) return libraries[i].name;
+    return NULL;
+}
+
 static int link_input(TCCState *s, const char *path)
 {
     const char *ext = strrchr(path, '.');
@@ -28,7 +68,9 @@ static int link_input(TCCState *s, const char *path)
     if (!buf) return -1;
     int result = -1;
     int elf = len >= 64 && !memcmp(buf, "\177ELF", 4);
-    if (len >= 76 && !memcmp(buf, "!<arch>\n/ ", 10)) {
+    if (len>=4 && !memcmp(buf,"EDOS",4)) {
+        result=link_shared(path,buf,len);
+    } else if (len >= 76 && !memcmp(buf, "!<arch>\n/ ", 10)) {
         size_t first = get_be(buf + 72, 4);
         if (first <= len && len - first >= 64 && !memcmp(buf + first + 60, "\177ELF", 4))
             elf = 1;
@@ -60,15 +102,17 @@ static int link_named(TCCState *s, const char *name)
         else
 #endif
             dir = s->library_paths[i];
-        int n = snprintf(path, sizeof(path), "%s/lib%s.a", dir, name);
-        if (n < 0 || n >= (int)sizeof(path)) continue;
-        FILE *fp = fopen(path, "rb");
-        if (!fp) continue;
-        fclose(fp);
-        return link_input(s, path);
+        for (int archive=static_only;archive<=1;archive++) {
+            int n=snprintf(path,sizeof(path),"%s/lib%s.%s",dir,name,archive?"a":"so");
+            if (n<0 || n>=(int)sizeof(path)) continue;
+            FILE *fp=fopen(path,"rb");
+            if (!fp) continue;
+            fclose(fp);
+            return link_input(s,path);
+        }
     }
     /* The bundled archives are searched to a fixed point at final link. */
-    return !strcmp(name, "c") || !strcmp(name, "m") ? 0 : -1;
+    return !strcmp(name, "c") || !strcmp(name, "m") || !strcmp(name, "dl") ? 0 : -1;
 }
 
 static void append_be(CString *buf, unsigned value)

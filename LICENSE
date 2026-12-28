@@ -1,0 +1,32 @@
+# EFI64-DOS licensing
+
+Copyright (c) 2026 EFI64-DOS contributors
+
+Except as specified below, you may redistribute and modify original EFI64-DOS
+contributions in this repository under either of the following licenses,
+at your option.
+
+- [GNU General Public License version 2 only](LICENSE.GPL-2.0)
+- [GNU General Public License version 3](LICENSE.GPL-3.0) or any later version
+  published by the Free Software Foundation
+
+SPDX expression: `GPL-2.0-only OR GPL-3.0-or-later`
+
+This grant covers original code, build scripts, documentation and original
+changes in patches. It excludes third-party material, including upstream
+code in patches, generated copies, bundled libraries, fonts and artwork.
+Those retain their own notices and terms. The licenses available for a
+combined work depend on its dependencies.
+
+## SDK exception
+
+Original EFI64-DOS SDK contributions in the following paths are licensed
+under the [MIT License](LICENSE.MIT) (SPDX `MIT`).
+
+- `src/`
+- `include/`
+- `examples/`
+
+## Component terms
+
+The compiler incorporates TinyCC. Its own [COPYING](COPYING) and file-specific terms continue to apply to the bundled compiler.

@@ -57,14 +57,26 @@ tcc main.c -L. -lunit -lm -o app.exe
 
 You can also pass `libunit.a` directly after `main.c`. The driver searches archives in command order. The musl archive is searched automatically after user inputs. The `-ar` command creates or replaces an indexed archive from TinyCC ELF objects. Use `-o` to name object output, which defaults to `a.o`.
 
-The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF objects and indexed COFF libraries built with the EFI64-DOS SDK calling convention. Ordinary Linux x86-64 objects use a different ABI. Dynamic imports, TLS, exception unwinding and constructor sections are unsupported. The COFF reader handles ADDR64 and REL32 through REL32_5 relocations. The compiler's embedded header overrides and setjmp assembly adapt musl to the x64 ABI.
+The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF objects and indexed COFF libraries built with the EFI64-DOS SDK calling convention. Ordinary Linux x86-64 objects use a different ABI. Windows DLL imports, thread-local storage, exception unwinding and constructor sections are unsupported. The COFF reader handles ADDR64 and REL32 through REL32_5 relocations. The compiler's embedded header overrides and setjmp assembly adapt musl to the x64 ABI.
+
+## Native shared libraries
+
+Both compilers accept `-shared` to build a native EDOS library. Use `tcc -shared math.c -o /usr/lib64/libmathdemo.so` and `tcc main.c -lmathdemo -o /tmp/demo.exe`. On the host add `-L<directory>` for the build outputs, then copy the libraries into the guest. The driver prefers `.so` over `.a` in each search directory. Use `-static` before the library inputs to select archives only. A library exports its externally visible definitions and skips executable startup. Supply any dependencies explicitly. Use `-rdynamic` for a public symbol table in an executable.
+
+See [the SDK guide](https://github.com/EFI64-DOS/system/blob/main/NATIVE_C.md#native-shared-libraries) for the CMake and runtime interfaces.
 
 ## Image format
 
-[edos.h](https://github.com/EFI64-DOS/shared/blob/main/include/edos.h) defines the little-endian header. File bytes 0 through 63 hold the header. Byte 64 maps to RVA 0. The loader copies `file_size` bytes, then zeroes the tail up to `mem_size` (64 MiB maximum). The sorted array of 64-bit relocation RVAs starts at file offset `64 + file_size`. Each identifies an initialized 64-bit pointer to adjust by the load address minus `preferred_base`. The linker resolves RIP-relative references at build time. Version 1 currently supports PIE images only.
+[edos.h](https://github.com/EFI64-DOS/shared/blob/main/include/edos.h) defines the little-endian header. File bytes 0 through 63 hold the header. Byte 64 maps to RVA 0. The loader copies `file_size` bytes, then zeroes the tail up to `mem_size` (64 MiB maximum). The sorted array of 64-bit relocation RVAs starts at file offset `64 + file_size`. Each identifies an initialized 64-bit pointer to adjust by the load address minus `preferred_base`. The linker resolves local RIP-relative references at build time. Version 1 currently supports PIE images only.
 
 The new `EDOS_FLAG_OS_API` bit selects musl startup. The kernel passes argc in RCX, argv in RDX and the same OsApi pointer as the SDK in R8. The entry RVA points to `_start`, which initializes musl, calls main, flushes streams and cleans up. Rebuild the kernel before running these images. The Ring 3 loader also requires `EDOS_FLAG_SPLIT` (bit 4). The 64-bit field at offset 0x38 holds the page-aligned end RVA of RX code. Data and BSS follow on separate writable pages with NX where supported. Rebuild older images, including TCC.EXE. The loader rejects unsplit images and obsolete ordinal tables with status −2.
+
+For `EDOS_FLAG_DYNAMIC`, the relocation sites are followed by an `EDL1` header, an array of `EdosExport` records and an array of `EdosImport` records. The packed types in edos.h define the exact sizes. A library also sets `EDOS_FLAG_LIBRARY` and has no startup entry. An import names a library basename and symbol, and records the patch RVA and signed addend. ADDR64 writes symbol address plus addend. PC32 additionally subtracts the address of the patch site and requires a signed 32-bit result.
 
 ## Sources
 
 CMake fetches [TinyCC 0.9.28rc](https://github.com/Tiny-C-Compiler/tinycc-mirror-repository/tree/ec246b34fea6d0ff5851f954194a9cfa392067ce) into the ignored upstream directory if missing. It applies [edos.patch](edos.patch) to a build-directory copy. See upstream COPYING and individual file notices for TinyCC's license terms.
+
+## License
+
+Original EFI64-DOS contributions use [GPL-2.0-only OR GPL-3.0-or-later](LICENSE), subject to the exceptions listed there.

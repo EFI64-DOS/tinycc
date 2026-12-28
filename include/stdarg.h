@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef _EDOS_STDARG_H
 #define _EDOS_STDARG_H
 typedef char *va_list;

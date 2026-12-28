@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #ifndef EDOS_MACHINE_SETJMP_H
 #define EDOS_MACHINE_SETJMP_H
 /* See src/setjmp.S. */

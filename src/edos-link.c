@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Resolve references after merging the selected archive members. */
 static int edos_symbol(TCCState *s, ElfSym *sym, uint64_t *rva)
 {
@@ -26,13 +27,16 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
         .stack_size = stack };
     unsigned char *image = NULL;
     uint64_t *sites = NULL;
+    EdosDynamic dyn={.magic=EDOS_DYN_MAGIC};
+    EdosExport *exports=NULL;
+    EdosImport *imports=NULL;
     int status = 1;
 #define FAIL(msg) do { fprintf(stderr, "tcc: %s\n", msg); goto cleanup; } while (0)
     if (!skip_runtime && link_musl(s)) FAIL("could not link target musl");
     resolve_common_syms(s);
     ElfSym *symbols = (ElfSym *)s->symtab->data;
     int main_index = find_elf_sym(s->symtab, "main");
-    if (!main_index || ELFW(ST_TYPE)(symbols[main_index].st_info) != STT_FUNC)
+    if (!skip_runtime && (!main_index || ELFW(ST_TYPE)(symbols[main_index].st_info) != STT_FUNC))
         FAIL("missing main function");
 
     uint64_t span = 0;
@@ -58,6 +62,7 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
         }
         if (!pass) {
             span = (span + 4095) & ~4095ull;
+            if (!span && shared_output) span=4096;
             h.reserved = span;
         }
         if (!bss) h.file_size = span;
@@ -66,11 +71,37 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
     h.reloc_offset = sizeof(h) + h.file_size;
     image = tcc_mallocz(h.file_size);
     sites = tcc_malloc((capacity + 1) * sizeof(*sites));
-    uint64_t entry;
-    int start = find_elf_sym(s->symtab, "_start");
-    if (!start || edos_symbol(s, symbols + start, &entry) || entry >= h.file_size)
-        FAIL("invalid startup");
-    h.entry_offset = entry;
+    if (shared_output) {
+        h.flags=EDOS_FLAG_LIBRARY|EDOS_FLAG_SPLIT|EDOS_FLAG_PIE|EDOS_FLAG_NEEDS_FPU;
+    } else {
+        uint64_t entry;
+        int start=find_elf_sym(s->symtab,entry_name);
+        if (!start || edos_symbol(s,symbols+start,&entry) || entry>=h.reserved)
+            FAIL("invalid startup");
+        h.entry_offset=entry;
+    }
+    if (shared_output || export_main) {
+        unsigned count=s->symtab->data_offset/sizeof(ElfSym);
+        exports=tcc_mallocz(count*sizeof *exports);
+        for (unsigned i=1;i<count;i++) {
+            ElfSym *sym=symbols+i;
+            if (!sym->st_shndx || sym->st_shndx>=s->nb_sections ||
+                ELFW(ST_BIND)(sym->st_info)==STB_LOCAL ||
+                !(s->sections[sym->st_shndx]->sh_flags&SHF_ALLOC)) continue;
+            const char *name=(char *)s->symtab->link->data+sym->st_name;
+            if (!*name || *name=='$' || *name=='.' || *name=='?' ||
+                !strcmp(name,"_etext") || !strcmp(name,"_edata") || !strcmp(name,"_end") ||
+                !strncmp(name,"__start_",8) || !strncmp(name,"__stop_",7) ||
+                !strncmp(name,"__preinit_array_",16) || !strncmp(name,"__init_array_",13) ||
+                !strncmp(name,"__fini_array_",13)) continue;
+            uint64_t rva;
+            if (edos_symbol(s,sym,&rva) || rva>=span) continue;
+            if (dyn.exports==16384 || strlen(name)>=128) FAIL("EDOS export limit");
+            EdosExport *e=exports+dyn.exports++;
+            strcpy(e->name,name);
+            e->rva=rva;
+        }
+    }
 
     for (int i = 1; i < s->nb_sections; ++i) {
         Section *sec = s->sections[i];
@@ -87,6 +118,29 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
                 rel->r_offset > sec->data_offset ||
                 sec->data_offset - rel->r_offset < (type == R_X86_64_64 ? 8 : 4))
                 FAIL("invalid relocation");
+            if (symbols[index].st_shndx==SHN_UNDEF) {
+                const char *name=(char *)s->symtab->link->data+symbols[index].st_name;
+                const char *lib=provider(name);
+                if (lib) {
+                    if (dyn.imports==65536) FAIL("EDOS import limit");
+                    if (!(dyn.imports%64))
+                        imports=tcc_realloc(imports,(dyn.imports+64)*sizeof *imports);
+                    EdosImport *r=imports+dyn.imports++;
+                    memset(r,0,sizeof *r);
+                    r->site=site;
+                    strcpy(r->library,lib);
+                    strcpy(r->name,name);
+                    if (type==R_X86_64_PC32 || type==R_X86_64_PLT32) {
+                        r->type=EDOS_IMPORT_PC32;
+                        r->addend=(int32_t)read32le(image+site);
+                    } else if (type==R_X86_64_64) {
+                        r->type=EDOS_IMPORT_ADDR64;
+                        memcpy(&r->addend,image+site,8);
+                    } else FAIL("unsupported dynamic relocation");
+                    r->addend=(uint64_t)r->addend+rel->r_addend;
+                    continue;
+                }
+            }
             if (edos_symbol(s, symbols + index, &target)) FAIL("cannot resolve relocation");
             target += rel->r_addend;
             if (type == R_X86_64_PC32 || type == R_X86_64_PLT32) {
@@ -101,14 +155,22 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
         }
     }
     qsort(sites, h.reloc_count, sizeof(*sites), compare_sites);
+    if (shared_output || dyn.imports || dyn.exports) h.flags|=EDOS_FLAG_DYNAMIC;
     FILE *out = fopen(path, "wb");
     if (!out) FAIL("cannot open output");
     int ok = fwrite(&h, 1, sizeof(h), out) == sizeof(h) &&
              fwrite(image, 1, h.file_size, out) == h.file_size &&
              fwrite(sites, sizeof(*sites), h.reloc_count, out) == h.reloc_count;
+    if (h.flags&EDOS_FLAG_DYNAMIC) {
+        ok=ok && fwrite(&dyn,1,sizeof dyn,out)==sizeof dyn &&
+           (!dyn.exports || fwrite(exports,sizeof *exports,dyn.exports,out)==dyn.exports) &&
+           (!dyn.imports || fwrite(imports,sizeof *imports,dyn.imports,out)==dyn.imports);
+    }
     if (fclose(out) || !ok) FAIL("output write failed");
     status = 0;
 cleanup:
+    tcc_free(imports);
+    tcc_free(exports);
     tcc_free(image);
     tcc_free(sites);
     return status;

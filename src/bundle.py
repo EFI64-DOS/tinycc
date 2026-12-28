@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Embed the EDOS musl headers and indexed COFF archives in both compilers."""
 from pathlib import Path
 import json

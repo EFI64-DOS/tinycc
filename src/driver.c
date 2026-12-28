@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #define ONE_SOURCE 1
 #include <stddef.h>
 
@@ -18,7 +19,8 @@ static _Noreturn void compiler_exit(int status)
 }
 #define exit compiler_exit
 #endif
-static int skip_runtime;
+static int skip_runtime, shared_output, static_only, export_main;
+static const char *entry_name="_start";
 static int edos_output(TCCState *, const char *, unsigned);
 #include "libtcc.c"
 #include "coff.c"
@@ -63,6 +65,17 @@ int main(int argc, char **argv)
             puts("TinyCC " TCC_VERSION " (x86_64-efi64dos, EDOS v1)");
             result = 0;
             goto done;
+        } else if (!strcmp(arg, "-shared")) {
+            if (obj) goto usage;
+            shared_output=skip_runtime=1;
+        } else if (!strcmp(arg, "-rdynamic")) {
+            export_main=1;
+        } else if (!strcmp(arg,"-e") && i+1<argc) {
+            entry_name=argv[++i];
+        } else if (!strcmp(arg,"-u") && i+1<argc) {
+            const char *name=argv[++i];
+            if (!find_elf_sym(s->symtab,name))
+                set_elf_sym(s->symtab,0,0,ELFW(ST_INFO)(STB_GLOBAL,STT_NOTYPE),0,SHN_UNDEF,name);
         } else if (!strcmp(arg, "-nostdlib")) {
             skip_runtime=1;
         } else if (!strcmp(arg, "--target=x86_64-efi64dos")) {
@@ -86,7 +99,9 @@ int main(int argc, char **argv)
                 tcc_define_symbol(s, key, value);
                 tcc_free(key);
             }
-        } else if (!strcmp(arg, "-c") || !strcmp(arg, "-static")) {
+        } else if (!strcmp(arg,"-static")) {
+            static_only=1;
+        } else if (!strcmp(arg, "-c") || !strcmp(arg,"-fPIC")) {
             continue;
         } else if (arg[0] == '-' && (arg[1] == 'L' || arg[1] == 'l')) {
             const char *value = arg + 2;
@@ -113,8 +128,9 @@ int main(int argc, char **argv)
         goto done;
     }
 usage:
-    puts("tcc [--target=x86_64-efi64dos] [-c] [-Ldir] [-lname] [-Idir] [-Dname=value] [-Uname] [--stack bytes] source.c ... [-o a.exe]");
+    puts("tcc [--target=x86_64-efi64dos] [-c|-shared] [-rdynamic] [-Ldir] [-lname] [-Idir] [-Dname=value] [-Uname] [--stack bytes] source.c ... [-o a.exe]");
 done:
+    for (unsigned i=0;i<library_count;i++) tcc_free(libraries[i].exports);
     tcc_delete(s);
     return result;
 }

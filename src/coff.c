@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Import AMD64 COFF objects into TinyCC's section and relocation tables.
  * The SDK stores its MS-ABI Newlib code in indexed COFF archives. */
 #undef text_section

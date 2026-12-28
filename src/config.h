@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #define TCC_TARGET_EDOS 1
 #define TCC_TARGET_X86_64 1
 #define TCC_VERSION "0.9.28rc"

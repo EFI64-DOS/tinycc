@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 // The installed x86_64-elf assembly uses SysV argument registers.
 // Match the EDOS x64 ABI and save every nonvolatile register.
 .text

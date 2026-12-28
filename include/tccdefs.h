@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #define __LLP64__ 1
 #define __SIZE_TYPE__ unsigned long long
 #define __PTRDIFF_TYPE__ long long
