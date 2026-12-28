@@ -4,7 +4,7 @@ Both compilers emit x86-64 EDOS v1 programs. The host compiler runs on Apple Sil
 
 ## Build on macOS
 
-Keep the `tinycc`, `newlib`, `shared` and `system` repositories side by side. Run these commands from their parent directory with Apple Clang, CMake, Git, patch, Python 3 and Homebrew LLVM installed. The default target Newlib root is `/usr/local/efi64dos-newlib/x86_64-elf`. Set `-DNEWLIB_DIR=...` to use another build of the same ABI.
+Keep the `tinycc`, `shared` and `system` repositories side by side. Run these commands from their parent directory with Apple Clang, CMake, Git, patch, Python 3 and Homebrew LLVM installed. Standalone builds use the installed musl SDK at `/usr/local/efi64dos-sdk`. Select a staged installation with `-DEFI64DOS_SDK_ROOT=/path/to/sdk`. The combined OS build uses the in-tree runtime.
 
 ```sh
 cmake -S tinycc -B tinycc/build
@@ -41,9 +41,9 @@ The combined SDK installs the host compiler as `bin/edos-tcc`. Its CMake toolcha
 
 ## Target and runtime
 
-The target defines `__EFI64DOS__` and `__EDOS__`. It uses the Microsoft x64 calling convention and LLP64 integer sizes. Write `int main(void)` or `int main(int argc, char **argv)` and return an exit code. Both compilers embed the installed Newlib headers, the complete target libc and libm archives with debug information removed, and EFI64-DOS startup, framebuffer and syscall objects. No SDK directory is required on the guest disk. The linker selects archive members to resolve references. Each program has a 16 MiB Newlib heap limit. Use `<efi64dos.h>` for graphics and key events.
+The target defines `__EFI64DOS__` and `__EDOS__`. It uses the Microsoft x64 calling convention and LLP64 integer sizes. Write `int main(void)` or `int main(int argc, char **argv)` and return an exit code. Both compilers embed the musl port headers, the static runtime including math, and EFI64-DOS startup, framebuffer and syscall objects. No SDK directory is required on the guest disk. The linker selects archive members to resolve references. Each program has a 16 MiB musl heap limit. Use `<efi64dos.h>` for graphics and key events.
 
-Newlib inherits the kernel's syscall limits. For example, fork, execve and unlink return ENOSYS. Native programs execute in Ring 3 with shared filesystem and console access. Only compile and run trusted inputs.
+The musl port supports fork, execve, pipes, signals and file I/O through EDOS syscalls. Native programs execute in Ring 3 with shared filesystem and console access. Only compile and run trusted inputs.
 
 ## Static libraries
 
@@ -55,15 +55,15 @@ tcc -ar rcs libunit.a unit.o
 tcc main.c -L. -lunit -lm -o app.exe
 ```
 
-You can also pass `libunit.a` directly after `main.c`. The driver searches archives in command order. Newlib and libm are searched automatically after user inputs. The `-ar` command creates or replaces an indexed archive from TinyCC ELF objects. Use `-o` to name object output, which defaults to `a.o`.
+You can also pass `libunit.a` directly after `main.c`. The driver searches archives in command order. The musl archive is searched automatically after user inputs. The `-ar` command creates or replaces an indexed archive from TinyCC ELF objects. Use `-o` to name object output, which defaults to `a.o`.
 
-The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF objects and indexed COFF libraries built with the EFI64-DOS SDK calling convention. Ordinary Linux x86-64 objects use a different ABI. Dynamic imports, TLS, exception unwinding and constructor sections are unsupported. The COFF reader handles ADDR64 and REL32 through REL32_5 relocations. The compiler's embedded header overrides and setjmp assembly adapt Newlib to the x64 ABI.
+The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF objects and indexed COFF libraries built with the EFI64-DOS SDK calling convention. Ordinary Linux x86-64 objects use a different ABI. Dynamic imports, TLS, exception unwinding and constructor sections are unsupported. The COFF reader handles ADDR64 and REL32 through REL32_5 relocations. The compiler's embedded header overrides and setjmp assembly adapt musl to the x64 ABI.
 
 ## Image format
 
 [edos.h](https://github.com/EFI64-DOS/shared/blob/main/include/edos.h) defines the little-endian header. File bytes 0 through 63 hold the header. Byte 64 maps to RVA 0. The loader copies `file_size` bytes, then zeroes the tail up to `mem_size` (64 MiB maximum). The sorted array of 64-bit relocation RVAs starts at file offset `64 + file_size`. Each identifies an initialized 64-bit pointer to adjust by the load address minus `preferred_base`. The linker resolves RIP-relative references at build time. Version 1 currently supports PIE images only.
 
-The new `EDOS_FLAG_OS_API` bit selects Newlib startup. The kernel passes argc in RCX, argv in RDX and the same OsApi pointer as the SDK in R8. The entry RVA points to `_start`, which initializes Newlib, calls main, flushes streams and cleans up. Rebuild the kernel before running these images. The Ring 3 loader also requires `EDOS_FLAG_SPLIT` (bit 4). The 64-bit field at offset 0x38 holds the page-aligned end RVA of RX code. Data and BSS follow on separate writable pages with NX where supported. Rebuild older images, including TCC.EXE. The loader rejects unsplit images and obsolete ordinal tables with status −2.
+The new `EDOS_FLAG_OS_API` bit selects musl startup. The kernel passes argc in RCX, argv in RDX and the same OsApi pointer as the SDK in R8. The entry RVA points to `_start`, which initializes musl, calls main, flushes streams and cleans up. Rebuild the kernel before running these images. The Ring 3 loader also requires `EDOS_FLAG_SPLIT` (bit 4). The 64-bit field at offset 0x38 holds the page-aligned end RVA of RX code. Data and BSS follow on separate writable pages with NX where supported. Rebuild older images, including TCC.EXE. The loader rejects unsplit images and obsolete ordinal tables with status −2.
 
 ## Sources
 

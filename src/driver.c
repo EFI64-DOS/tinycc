@@ -10,7 +10,7 @@
 #define getcwd(buf, len) strcpy(buf, ".")
 #define realpath(path, buf) tcc_strdup(path)
 /* The CLI always terminates on a fatal error. Return through the
-   Newlib startup frame, which releases descriptors and the entire heap. */
+   musl startup frame, which releases descriptors and the entire heap. */
 static _Noreturn void compiler_exit(int status)
 {
     exit(status);
@@ -18,6 +18,7 @@ static _Noreturn void compiler_exit(int status)
 }
 #define exit compiler_exit
 #endif
+static int skip_runtime;
 static int edos_output(TCCState *, const char *, unsigned);
 #include "libtcc.c"
 #include "coff.c"
@@ -58,6 +59,8 @@ int main(int argc, char **argv)
             puts("TinyCC " TCC_VERSION " (x86_64-efi64dos, EDOS v1)");
             result = 0;
             goto done;
+        } else if (!strcmp(arg, "-nostdlib")) {
+            skip_runtime=1;
         } else if (!strcmp(arg, "--target=x86_64-efi64dos")) {
             continue;
         } else if (!strcmp(arg, "-o") && i + 1 < argc) {

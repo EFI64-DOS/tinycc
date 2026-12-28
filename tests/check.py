@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     compile_image("main.c", "libvalue.a")
     compile_image("main.c", "unit.o")
     compile_image("main.c", "-lmissing", valid=False)
-    (work / "newlib.c").write_text("""
+    (work / "musl.c").write_text("""
 #include <stdio.h>
 #include <math.h>
 #include <stdint.h>
@@ -74,4 +74,4 @@ int main(void) {
     return wcslen(L"ABC") != 3;
 }
 """)
-    compile_image("newlib.c", "-lm", "-lc")
+    compile_image("musl.c", "-lm", "-lc")

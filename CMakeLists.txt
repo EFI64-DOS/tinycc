@@ -20,37 +20,21 @@ execute_process(COMMAND patch -s -p1 -i "${CMAKE_CURRENT_SOURCE_DIR}/edos.patch"
 find_program(PYTHON python3 REQUIRED NO_CMAKE_FIND_ROOT_PATH)
 find_program(HOST_CC cc REQUIRED NO_CMAKE_FIND_ROOT_PATH)
 set(llvm /opt/homebrew/opt/llvm/bin)
-set(libc "${CMAKE_CURRENT_SOURCE_DIR}/../newlib/upstream/newlib/libc")
-set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../newlib/include")
-set(syscalls "${libc}/sys/efi64dos/syscalls.c")
-set(runtime source)
-if(TARGET EFI64DOS::runtime)
-    set(runtime "$<TARGET_FILE:EFI64DOS::runtime>")
-    if(efi64dos_NEWLIB_INCLUDE)
-        get_filename_component(NEWLIB_DIR "${efi64dos_NEWLIB_INCLUDE}" DIRECTORY)
-        set(syscalls "${efi64dos_SYSCALLS}")
-        get_target_property(sdk EFI64DOS::runtime INTERFACE_INCLUDE_DIRECTORIES)
-        list(GET sdk 0 sdk)
-    endif()
+if(TARGET efi64dos_musl)
+    set(sdk "${CMAKE_BINARY_DIR}/musl-libc/edos/include")
+    set(syscalls "${CMAKE_CURRENT_SOURCE_DIR}/../musl-libc/runtime/syscalls.c")
+    set(runtime "$<TARGET_FILE:efi64dos_musl>")
 else()
-    set(NEWLIB_DIR /usr/local/efi64dos-newlib/x86_64-elf CACHE PATH "Target Newlib")
-    if(NOT EXISTS "${syscalls}")
-        set(EFI64DOS_NEWLIB_SOURCE_ONLY ON)
-        add_subdirectory(../newlib "${CMAKE_CURRENT_BINARY_DIR}/newlib" EXCLUDE_FROM_ALL)
-    endif()
+    set(EFI64DOS_SDK_ROOT /usr/local/efi64dos-sdk CACHE PATH "Installed musl SDK")
+    set(sdk "${EFI64DOS_SDK_ROOT}/include")
+    set(syscalls "${EFI64DOS_SDK_ROOT}/share/efi64dos/syscalls.c")
+    set(runtime "${EFI64DOS_SDK_ROOT}/lib/libefi64dos_musl.a")
 endif()
-file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h upstream/include/*.h
-    "${NEWLIB_DIR}/include/*.h" "${sdk}/*.h")
-set(bundle_deps "${syscalls}" "${NEWLIB_DIR}/lib/libc.a" "${NEWLIB_DIR}/lib/libm.a")
-if(runtime STREQUAL "source")
-    list(APPEND bundle_deps "${CMAKE_CURRENT_SOURCE_DIR}/../newlib/src/sigaction.c" "${libc}/sys/efi64dos/crt0.S" "${libc}/sys/efi64dos/fcntl.S" "${libc}/sys/efi64dos/framebuffer.c"
-        "${libc}/string/memcpy.c" "${libc}/string/memset.c" "${libc}/stdio/vfprintf.c")
-else()
-    list(APPEND bundle_deps "${runtime}")
-endif()
+file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h upstream/include/*.h "${sdk}/*.h")
+set(bundle_deps "${syscalls}" "${runtime}")
 add_custom_command(OUTPUT "${port}/bundle.inc"
     COMMAND "${PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/src/bundle.py" "${port}"
-        "${NEWLIB_DIR}" "${runtime}" "${syscalls}" "${sdk}" "${llvm}"
+        "${runtime}" "${syscalls}" "${sdk}" "${llvm}"
     DEPENDS src/bundle.py src/setjmp.S ${bundle_deps} ${headers} VERBATIM)
 set(host "${CMAKE_CURRENT_BINARY_DIR}/edos-tcc")
 set(includes "-I${CMAKE_CURRENT_SOURCE_DIR}/src" "-I${port}" "-I${CMAKE_CURRENT_SOURCE_DIR}/../shared/include")
@@ -67,8 +51,8 @@ if(TARGET EFI64DOS::runtime)
     add_custom_command(OUTPUT "${guest}"
         COMMAND "${llvm}/clang" --target=x86_64-unknown-windows -O2 -ffreestanding
             -fno-stack-protector -mno-stack-arg-probe -mno-red-zone -U_WIN32 -U_WIN64
-            -D__wchar_t=__newlib_wchar_t -DEDOS_GUEST=1 -D_POSIX_TIMERS=200809L
-            -D_POSIX_MONOTONIC_CLOCK=200809L ${includes} "-I${NEWLIB_DIR}/include"
+            -nostdlibinc -DEDOS_GUEST=1
+            ${includes} "-I${sdk}"
             -c "${driver}" -o driver.obj
         COMMAND "${host}" --stack 1048576 driver.obj -o "${guest}"
         DEPENDS ${deps} "${host}" VERBATIM)

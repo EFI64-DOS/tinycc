@@ -130,7 +130,7 @@ static int coff_archive(TCCState *s, const unsigned char *ar, size_t len)
     return added;
 }
 
-static int link_newlib(TCCState *s)
+static int link_musl(TCCState *s)
 {
     /* The SDK compiles syscalls.c per application to honor its heap limit.
        Standalone TinyCC inputs use the embedded implementation instead. */
@@ -140,14 +140,11 @@ static int link_newlib(TCCState *s)
     }
     if (find_elf_sym(s->symtab, "setjmp") || find_elf_sym(s->symtab, "longjmp"))
         if (coff_object(s, edos_jumps, sizeof(edos_jumps)-1)) return -1;
-    const char *roots[] = { "_start", "memcpy", "memset", "_vfprintf_r" };
+    const char *roots[] = { "_start", "memcpy", "memset" };
     for (unsigned i = 0; i < sizeof(roots)/sizeof(*roots); i++)
         set_elf_sym(s->symtab, 0, 0, ELFW(ST_INFO)(STB_GLOBAL, STT_FUNC), 0, SHN_UNDEF, roots[i]);
     for (;;) {
         int a = coff_archive(s, edos_runtime, sizeof(edos_runtime)-1);
-        int b = coff_archive(s, edos_libc, sizeof(edos_libc)-1);
-        int c = coff_archive(s, edos_libm, sizeof(edos_libm)-1);
-        if (a < 0 || b < 0 || c < 0) return -1;
-        if (!(a+b+c)) return 0;
+        if (a <= 0) return a;
     }
 }

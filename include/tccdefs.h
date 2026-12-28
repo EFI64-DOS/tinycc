@@ -14,8 +14,6 @@
 #define __UINTPTR_TYPE__ unsigned long long
 #define __INTMAX_TYPE__ long long
 #define __UINTMAX_TYPE__ unsigned long long
-#define _POSIX_TIMERS 200809L
-#define _POSIX_MONOTONIC_CLOCK 200809L
 #define __INT8_TYPE__ signed char
 #define __UINT8_TYPE__ unsigned char
 #define __INT16_TYPE__ short

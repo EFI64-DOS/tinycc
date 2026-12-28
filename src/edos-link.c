@@ -28,7 +28,7 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
     uint64_t *sites = NULL;
     int status = 1;
 #define FAIL(msg) do { fprintf(stderr, "tcc: %s\n", msg); goto cleanup; } while (0)
-    if (link_newlib(s)) FAIL("could not link target Newlib");
+    if (!skip_runtime && link_musl(s)) FAIL("could not link target musl");
     resolve_common_syms(s);
     ElfSym *symbols = (ElfSym *)s->symtab->data;
     int main_index = find_elf_sym(s->symtab, "main");

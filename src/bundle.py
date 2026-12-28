@@ -1,38 +1,23 @@
-"""Embed the installed target headers and indexed COFF archives in both compilers."""
+"""Embed the EDOS musl headers and indexed COFF archives in both compilers."""
 from pathlib import Path
 import json
 import subprocess
 import sys
 
-out, root, runtime, syscalls, sdk, llvm = map(Path, sys.argv[1:])
+out, runtime, syscalls, sdk, llvm = map(Path, sys.argv[1:])
 here = Path(__file__).resolve().parents[1]
-libc = here.parent / 'newlib/upstream/newlib/libc'
 flags = ['--target=x86_64-unknown-windows', '-ffreestanding', '-O2', '-mno-red-zone',
          '-mno-stack-arg-probe', '-fno-stack-protector', '-U_WIN32', '-U_WIN64',
-         '-D__wchar_t=__newlib_wchar_t', '-D_POSIX_TIMERS=200809L',
-         '-D_POSIX_MONOTONIC_CLOCK=200809L', '-I', sdk, '-I', root/'include']
-
-
+         '-nostdlibinc', '-I', sdk]
 def obj(src, *extra):
     path = out / (src.name + '.obj')
     subprocess.run([llvm/'clang', *flags, *extra, '-c', src, '-o', path], check=True)
     return path
 
 
-if str(runtime) == 'source':
-    runtime = out / 'runtime.lib'
-    objects = [obj(here.parent/'newlib/src/sigaction.c'), obj(libc/'sys/efi64dos/crt0.S'), obj(libc/'sys/efi64dos/fcntl.S'), obj(libc/'sys/efi64dos/framebuffer.c'),
-               obj(libc/'string/memcpy.c','-I',libc/'string'), obj(libc/'string/memset.c','-I',libc/'string'),
-               obj(libc/'stdio/vfprintf.c', '-D_COMPILING_NEWLIB', '-D__sbprintf=__sbprintf_float')]
-    subprocess.run([llvm/'llvm-lib', '-out:' + str(runtime), *objects], check=True)
-
 files = {'jumps': obj(here/'src/setjmp.S'), 'startup': obj(syscalls, '-DEFI64DOS_HEAP_SIZE=16777216'), 'runtime': runtime}
-for name in ('libc', 'libm'):
-    files[name] = out / (name + '.a')
-    subprocess.run([llvm/'llvm-objcopy', '--strip-debug', root/'lib'/(name+'.a'), files[name]], check=True)
-
 headers = {}
-for folder in (here/'upstream/include', root/'include', sdk, here/'include'):
+for folder in (here/'upstream/include', sdk, here/'include'):
     for h in folder.rglob('*.h'):
         headers[h.relative_to(folder).as_posix()] = h
 
@@ -45,7 +30,7 @@ with (out/'bundle.inc').open('w') as f:
         print(';', file=f)
     print('static const char *edos_header(const char *name) {', file=f)
     for name, h in sorted(headers.items()):
-        body = h.read_text(encoding='latin1')
+        body = h.read_text(encoding='latin1').replace('__builtin_va_list', 'char *')
         if name == 'float.h':
             body = body.replace('#if defined __i386__ || defined __x86_64__', '#if 0')
         print('if (!strcmp(name, "%s")) return %s;' % (name, json.dumps(body)), file=f)
