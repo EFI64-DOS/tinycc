@@ -21,7 +21,7 @@ def obj(src, *extra):
 
 if str(runtime) == 'source':
     runtime = out / 'runtime.lib'
-    objects = [obj(libc/'sys/efi64dos/crt0.S'), obj(libc/'sys/efi64dos/fcntl.S'), obj(libc/'sys/efi64dos/framebuffer.c'),
+    objects = [obj(here.parent/'newlib/src/sigaction.c'), obj(libc/'sys/efi64dos/crt0.S'), obj(libc/'sys/efi64dos/fcntl.S'), obj(libc/'sys/efi64dos/framebuffer.c'),
                obj(libc/'string/memcpy.c','-I',libc/'string'), obj(libc/'string/memset.c','-I',libc/'string'),
                obj(libc/'stdio/vfprintf.c', '-D_COMPILING_NEWLIB', '-D__sbprintf=__sbprintf_float')]
     subprocess.run([llvm/'llvm-lib', '-out:' + str(runtime), *objects], check=True)
