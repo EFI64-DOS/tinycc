@@ -43,7 +43,7 @@ file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h upstream/include/*.h
     "${NEWLIB_DIR}/include/*.h" "${sdk}/*.h")
 set(bundle_deps "${syscalls}" "${NEWLIB_DIR}/lib/libc.a" "${NEWLIB_DIR}/lib/libm.a")
 if(runtime STREQUAL "source")
-    list(APPEND bundle_deps "${libc}/sys/efi64dos/crt0.S" "${libc}/sys/efi64dos/framebuffer.c"
+    list(APPEND bundle_deps "${libc}/sys/efi64dos/crt0.S" "${libc}/sys/efi64dos/fcntl.S" "${libc}/sys/efi64dos/framebuffer.c"
         "${libc}/string/memcpy.c" "${libc}/string/memset.c" "${libc}/stdio/vfprintf.c")
 else()
     list(APPEND bundle_deps "${runtime}")
