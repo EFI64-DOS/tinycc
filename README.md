@@ -61,7 +61,7 @@ The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF
 
 ## Native shared libraries
 
-Both compilers accept `-shared` to build a native EDOS library. Use `tcc -shared math.c -o /usr/lib64/libmathdemo.so` and `tcc main.c -lmathdemo -o /tmp/demo.exe`. On the host add `-L<directory>` for the build outputs, then copy the libraries into the guest. The driver prefers `.so` over `.a` in each search directory. Use `-static` before the library inputs to select archives only. A library exports its externally visible definitions and skips executable startup. Supply any dependencies explicitly. Use `-rdynamic` for a public symbol table in an executable.
+The host and guest TinyCC drivers accept `-shared` to build a native EDOS library. Without `-o`, shared output defaults to `a.dynll`. Library lookup prefers .dynll, then legacy .so and static .a files within each directory. Use `tcc -shared math.c -o /usr/lib64/libmathdemo.dynll` and `tcc main.c -lmathdemo -o /tmp/demo.exe`. On the host add `-L<directory>` for the build outputs, then copy the libraries into the guest. The driver prefers `.dynll` over `.a` in each search directory. Use `-static` before the library inputs to select archives only. A library exports its externally visible definitions and skips executable startup. Supply any dependencies explicitly. Use `-rdynamic` for a public symbol table in an executable.
 
 See [the SDK guide](https://github.com/EFI64-DOS/system/blob/main/NATIVE_C.md#native-shared-libraries) for the CMake and runtime interfaces.
 

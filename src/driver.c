@@ -43,7 +43,7 @@ int main(int argc, char **argv)
     }
     int obj = 0;
     for (int i = 1; i < argc; ++i) if (!strcmp(argv[i], "-c")) obj = 1;
-    const char *output = obj ? "a.o" : "a.exe";
+    const char *output = NULL;
     unsigned long stack = 0;
     int inputs = 0, result = 1;
     TCCState *s = tcc_new();
@@ -124,6 +124,7 @@ int main(int argc, char **argv)
     }
     if (inputs) {
         s->edos_stack = stack;
+        if (!output) output = obj ? "a.o" : shared_output ? "a.dynll" : "a.exe";
         result = tcc_output_file(s, output);
         goto done;
     }

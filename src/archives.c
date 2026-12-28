@@ -61,6 +61,8 @@ static const char *provider(const char *name)
 static int link_input(TCCState *s, const char *path)
 {
     const char *ext = strrchr(path, '.');
+    if (ext && !strcmp(ext, ".s"))
+        return tcc_add_file_internal(s, path, AFF_TYPE_ASM | AFF_PRINT_ERROR);
     if (!ext || !strcmp(ext, ".c") || !strcmp(ext, ".C"))
         return tcc_add_file(s, path);
     size_t len;
@@ -102,8 +104,9 @@ static int link_named(TCCState *s, const char *name)
         else
 #endif
             dir = s->library_paths[i];
-        for (int archive=static_only;archive<=1;archive++) {
-            int n=snprintf(path,sizeof(path),"%s/lib%s.%s",dir,name,archive?"a":"so");
+        static const char *const suffixes[]={"dynll","so","a"};
+        for (int kind=static_only ? 2 : 0; kind<3; ++kind) {
+            int n=snprintf(path,sizeof(path),"%s/lib%s.%s",dir,name,suffixes[kind]);
             if (n<0 || n>=(int)sizeof(path)) continue;
             FILE *fp=fopen(path,"rb");
             if (!fp) continue;
