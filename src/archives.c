@@ -46,8 +46,21 @@ static int link_input(TCCState *s, const char *path)
 static int link_named(TCCState *s, const char *name)
 {
     char path[1024];
-    for (int i = 0; i < s->nb_library_paths; ++i) {
-        int n = snprintf(path, sizeof(path), "%s/lib%s.a", s->library_paths[i], name);
+    int count = s->nb_library_paths;
+#ifdef EDOS_GUEST
+    static const char *const defaults[] = {
+        "/usr/local/lib64", "/usr/local/lib", "/usr/lib64", "/usr/lib"
+    };
+    count += sizeof defaults / sizeof defaults[0];
+#endif
+    for (int i = 0; i < count; ++i) {
+        const char *dir;
+#ifdef EDOS_GUEST
+        if (i >= s->nb_library_paths) dir = defaults[i - s->nb_library_paths];
+        else
+#endif
+            dir = s->library_paths[i];
+        int n = snprintf(path, sizeof(path), "%s/lib%s.a", dir, name);
         if (n < 0 || n >= (int)sizeof(path)) continue;
         FILE *fp = fopen(path, "rb");
         if (!fp) continue;

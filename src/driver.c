@@ -51,6 +51,10 @@ int main(int argc, char **argv)
     s->nostdlib = s->nostdinc = s->nostdlib_paths = s->static_link = 1;
     s->unwind_tables = 0;
     tcc_add_sysinclude_path(s, "@edos");
+#ifdef EDOS_GUEST
+    tcc_add_sysinclude_path(s, "/usr/local/include");
+    tcc_add_sysinclude_path(s, "/usr/include");
+#endif
     tcc_set_output_type(s, obj ? TCC_OUTPUT_OBJ : TCC_OUTPUT_EXE);
     s->filetype = AFF_TYPE_C; /* DOS accepts both .c and .C */
     for (int i = 1; i < argc; i++) {
