@@ -16,7 +16,7 @@ def obj(src, *extra):
     return path
 
 
-files = {'jumps': obj(here/'src/setjmp.S'), 'startup': obj(syscalls, '-DEFI64DOS_HEAP_SIZE=16777216'), 'runtime': runtime}
+files = {'jumps': obj(here/'src/setjmp.S'), 'startup': obj(syscalls), 'runtime': runtime}
 headers = {}
 for folder in (here/'upstream/include', sdk, here/'include'):
     for h in folder.rglob('*.h'):

@@ -62,6 +62,11 @@ static int coff_object(TCCState *s, const unsigned char *buf, size_t len)
         unsigned size = 0;
         if (section) {
             if (value > parts[section].len) goto done;
+            /* NASM emits untyped external labels. Accept main only when
+             * it points inside an actual executable section. */
+            if (storage == 2 && type == STT_NOTYPE && !strcmp(name,"main") &&
+                parts[section].dest == s->text_section && value < parts[section].len)
+                type = STT_FUNC;
             dest = parts[section].dest->sh_num;
             value += parts[section].start;
             if (storage == 2 && (read32le(p + 20 + (section-1)*40 + 36) & 0x1000))

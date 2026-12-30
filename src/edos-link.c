@@ -156,6 +156,11 @@ static int edos_output(TCCState *s, const char *path, unsigned stack)
     }
     qsort(sites, h.reloc_count, sizeof(*sites), compare_sites);
     if (shared_output || dyn.imports || dyn.exports) h.flags|=EDOS_FLAG_DYNAMIC;
+    if (driver_output) {
+        if (h.flags&EDOS_FLAG_DYNAMIC) FAIL("driver must be self-contained");
+        h.flags=EDOS_FLAG_DRIVER|EDOS_FLAG_SPLIT|EDOS_FLAG_PIE;
+        h.stack_size=0;
+    }
     FILE *out = fopen(path, "wb");
     if (!out) FAIL("cannot open output");
     int ok = fwrite(&h, 1, sizeof(h), out) == sizeof(h) &&

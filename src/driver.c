@@ -19,6 +19,7 @@ static _Noreturn void compiler_exit(int status)
 }
 #define exit compiler_exit
 #endif
+static int driver_output;
 static int skip_runtime, shared_output, static_only, export_main;
 static const char *entry_name="_start";
 static int edos_output(TCCState *, const char *, unsigned);
@@ -65,6 +66,8 @@ int main(int argc, char **argv)
             puts("TinyCC " TCC_VERSION " (x86_64-efi64dos, EDOS v1)");
             result = 0;
             goto done;
+        } else if (!strcmp(arg, "-kd")) {
+            driver_output=skip_runtime=static_only=1;
         } else if (!strcmp(arg, "-shared")) {
             if (obj) goto usage;
             shared_output=skip_runtime=1;
@@ -123,13 +126,18 @@ int main(int argc, char **argv)
         }
     }
     if (inputs) {
+        if (driver_output) {
+            if (obj || shared_output || export_main) goto usage;
+            entry_name="edos_driver";
+            if (!output) output="a.kd";
+        }
         s->edos_stack = stack;
         if (!output) output = obj ? "a.o" : shared_output ? "a.dynll" : "a.exe";
         result = tcc_output_file(s, output);
         goto done;
     }
 usage:
-    puts("tcc [--target=x86_64-efi64dos] [-c|-shared] [-rdynamic] [-Ldir] [-lname] [-Idir] [-Dname=value] [-Uname] [--stack bytes] source.c ... [-o a.exe]");
+    puts("tcc [--target=x86_64-efi64dos] [-c|-shared|-kd] [-rdynamic] [-Ldir] [-lname] [-Idir] [-Dname=value] [-Uname] [--stack bytes] source.c ... [-o a.exe]");
 done:
     for (unsigned i=0;i<library_count;i++) tcc_free(libraries[i].exports);
     tcc_delete(s);

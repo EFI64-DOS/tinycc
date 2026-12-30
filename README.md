@@ -41,7 +41,7 @@ The combined SDK installs the host compiler as `bin/edos-tcc`. Its CMake toolcha
 
 ## Target and runtime
 
-The target defines `__EFI64DOS__` and `__EDOS__`. It uses the Microsoft x64 calling convention and LLP64 integer sizes. Write `int main(void)` or `int main(int argc, char **argv)` and return an exit code. Both compilers embed the musl port headers, the static runtime including math, and EFI64-DOS startup, framebuffer and syscall objects. No SDK directory is required on the guest disk. The linker selects archive members to resolve references. Each program has a 16 MiB musl heap limit. Use `<efi64dos.h>` for graphics and key events.
+The target defines `__EFI64DOS__` and `__EDOS__`. It uses the Microsoft x64 calling convention and LLP64 integer sizes. Write `int main(void)` or `int main(int argc, char **argv)` and return an exit code. Both compilers embed the musl port headers, the static runtime including math, and EFI64-DOS startup, framebuffer and syscall objects. No SDK directory is required on the guest disk. The linker selects archive members to resolve references. The musl heap grows on demand as the program allocates memory. Use `<efi64dos.h>` for graphics and key events.
 
 The musl port supports fork, execve, pipes, signals and file I/O through EDOS syscalls. Native programs execute in Ring 3 with shared filesystem and console access. Only compile and run trusted inputs.
 
