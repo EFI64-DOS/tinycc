@@ -55,7 +55,13 @@ tcc -ar rcs libunit.a unit.o
 tcc main.c -L. -lunit -lm -o app.exe
 ```
 
-You can also pass `libunit.a` directly after `main.c`. The driver searches archives in command order. The musl archive is searched automatically after user inputs. The `-ar` command creates or replaces an indexed archive from TinyCC ELF objects. Use `-o` to name object output, which defaults to `a.o`.
+You can also pass `libunit.a` directly after `main.c`. The driver searches archives in command order. The musl archive is searched automatically after user inputs. The `-ar` command creates or replaces an indexed archive from TinyCC ELF objects. With one source file, `tcc -c dir/unit.c` writes `unit.o` in the current directory. Use `-o` to override the output name.
+
+For Make dependencies, use `tcc -c -MD -MP -MF unit.d -MT unit.o unit.c`.
+`-MMD` skips system headers. `-MQ` quotes a Make target and `-MP` adds
+empty rules for included headers. The default dependency file uses the
+output basename with a .d suffix. Embedded SDK headers have no on-disk
+prerequisite.
 
 The linker accepts EDOS x86-64 ELF objects and indexed archives, plus AMD64 COFF objects and indexed COFF libraries built with the EFI64-DOS SDK calling convention. Ordinary Linux x86-64 objects use a different ABI. Windows DLL imports, thread-local storage, exception unwinding and constructor sections are unsupported. The COFF reader handles ADDR64 and REL32 through REL32_5 relocations. The compiler's embedded header overrides and setjmp assembly adapt musl to the x64 ABI.
 
