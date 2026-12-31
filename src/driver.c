@@ -130,6 +130,13 @@ int main(int argc, char **argv)
                 value = argv[i];
             }
             if (arg[1] == 'I') {
+#ifdef EDOS_GUEST
+                /* These directories are already searched after the built-in
+                 * ABI headers. pkg-config may repeat them with -I. */
+                if (!strcmp(value, "/usr/include") || !strcmp(value, "/usr/include/") ||
+                    !strcmp(value, "/usr/local/include") || !strcmp(value, "/usr/local/include/"))
+                    continue;
+#endif
                 tcc_add_include_path(s, value);
             } else if (arg[1] == 'U') {
                 tcc_undefine_symbol(s, value);

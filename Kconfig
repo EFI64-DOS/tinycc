@@ -1,0 +1,4 @@
+config SDK
+    bool "Guest TinyCC and SDK headers and libraries"
+    select GUEST_ZLIB
+    default y if !MINIMAL
